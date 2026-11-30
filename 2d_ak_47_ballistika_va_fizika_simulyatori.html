@@ -1,0 +1,1975 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AK-47 2D Ballistika va Fizika Simulyatori</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0b0d10;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        /* Custom Tactical Range Sliders */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 3px;
+            background: #ef4444;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+            border: 1px solid #fca5a5;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #1e242d;
+            border-radius: 2px;
+            border: 1px solid #2d3542;
+        }
+        .tactical-panel {
+            background: rgba(13, 16, 21, 0.88);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+        }
+        .crimson-glow {
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.25);
+        }
+        /* Custom scrollbar for small screens */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ef4444;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Asosiy Fizika va Ballistika Canvas -->
+    <canvas id="simCanvas"></canvas>
+
+    <!-- Yuqori Chap: Qurol Telemetriyasi va O'q-dori ko'rsatkichi -->
+    <div class="fixed top-3 left-3 z-20 flex flex-col gap-2 pointer-events-none sm:pointer-events-auto max-w-[290px] sm:max-w-xs">
+        <div class="tactical-panel rounded-lg p-3 border-l-4 border-l-red-500">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                        <h1 class="text-sm sm:text-base font-extrabold tracking-wider text-white mono">AK-47 <span class="text-red-500">7.62×39mm</span></h1>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Ballistika & Mexanika Simulyatori</p>
+                </div>
+                <button id="audioToggleBtn" class="pointer-events-auto px-2.5 py-1.5 rounded bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1" title="Ovozni yoqish/o'chirish">
+                    <span id="audioIcon">🔊</span>
+                </button>
+            </div>
+
+            <!-- O'qlar soni va Magazin holati -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800/90">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Magazin (7.62 PS)</span>
+                    <div class="mono font-bold text-lg text-white">
+                        <span id="ammoCount" class="text-red-500">30</span><span class="text-slate-500 text-xs">/30</span>
+                    </div>
+                </div>
+                <!-- Vizual 30 talik patronlar shkalasi -->
+                <div id="ammoVisualBar" class="grid grid-cols-30 gap-[2px] mt-1.5 h-3 bg-slate-950 p-0.5 rounded border border-slate-800" style="grid-template-columns: repeat(30, minmax(0, 1fr));">
+                </div>
+                <div id="weaponStatusBadge" class="mt-2 text-[11px] mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-block">
+                    HOLAT: O'QLANGAN (TAYYOR)
+                </div>
+            </div>
+
+            <!-- Otish Rejimi (Perevodchik ognya) -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800/90 pointer-events-auto">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Otish rejimi <span class="text-slate-500">[B]</span></span>
+                    <span id="fireModeLabel" class="mono text-xs font-bold text-red-400">AVTOMAT (AB)</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-mode="SAFE" class="mode-btn py-1.5 px-2 rounded text-[11px] mono font-bold border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white transition">
+                        XAVFSIZ
+                    </button>
+                    <button data-mode="SEMI" class="mode-btn py-1.5 px-2 rounded text-[11px] mono font-bold border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white transition">
+                        YAKKA (ОД)
+                    </button>
+                    <button data-mode="AUTO" class="mode-btn py-1.5 px-2 rounded text-[11px] mono font-bold border border-red-500/70 bg-red-500/20 text-red-400 transition">
+                        AVTO (АВ)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tezkor Harakat Tugmalari -->
+            <div class="mt-3 grid grid-cols-2 gap-1.5 pointer-events-auto">
+                <button id="reloadBtn" class="py-1.5 px-2.5 rounded bg-red-600 hover:bg-red-500 active:scale-95 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-red-900/30">
+                    <span>🔄</span> Qayta o'qlash [R]
+                </button>
+                <button id="resetTargetsBtn" class="py-1.5 px-2.5 rounded bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                    <span>🎯</span> Nishonlar [C]
+                </button>
+            </div>
+        </div>
+
+        <!-- Jonli Ballistika Telemetriyasi -->
+        <div class="tactical-panel rounded-lg p-2.5 hidden sm:block">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5 flex justify-between">
+                <span>Jonli Telemetriya</span>
+                <span class="text-red-500">LIVE</span>
+            </div>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] mono">
+                <div class="text-slate-400">O'q tezligi:</div>
+                <div id="telVelocity" class="text-right text-slate-100 font-semibold">715 m/s</div>
+                <div class="text-slate-400">Zatvor holati:</div>
+                <div id="telBolt" class="text-right text-amber-400 font-semibold">YOPIQ (0%)</div>
+                <div class="text-slate-400">Oxirgi zarba:</div>
+                <div id="telImpact" class="text-right text-cyan-400 font-semibold">—</div>
+                <div class="text-slate-400">Burchak:</div>
+                <div id="telAngle" class="text-right text-slate-200 font-semibold">0.0°</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Yuqori O'ng: Fizika va Ballistika Sozlamalari Paneli -->
+    <div class="fixed top-3 right-3 z-20 flex flex-col items-end">
+        <button id="toggleControlsBtn" class="tactical-panel px-3 py-2 rounded-lg text-xs font-bold text-slate-200 hover:border-red-500/50 transition flex items-center gap-2 mb-2">
+            <span>⚙️</span> <span class="hidden sm:inline">Fizika Sozlamalari</span>
+        </button>
+
+        <div id="physicsPanel" class="tactical-panel rounded-lg p-3.5 w-[260px] sm:w-[285px] border-r-4 border-r-red-500 transition-all">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800">
+                <span class="text-xs font-bold uppercase tracking-wider text-white">Ballistika Parametrlari</span>
+                <button id="resetPhysicsBtn" class="text-[11px] text-red-400 hover:text-red-300 underline">Standart</button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <!-- Sekinlashtirish (Time Scale) -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-slate-300 font-medium">⏱️ Sekinlashtirish (Slow-Mo)</label>
+                        <span id="valTimeScale" class="mono font-bold text-amber-400">1.00x</span>
+                    </div>
+                    <input type="range" id="sliderTimeScale" min="0.1" max="1.0" step="0.05" value="1.0">
+                    <div class="flex justify-between text-[10px] text-slate-500 mono mt-0.5">
+                        <span>0.1x (Zatvor tahlili)</span>
+                        <span>1.0x (Real)</span>
+                    </div>
+                </div>
+
+                <!-- O'q tezligi (Muzzle Velocity) -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-slate-300 font-medium">🚀 O'q boshlang'ich tezligi</label>
+                        <span id="valVelocity" class="mono font-bold text-red-400">715 m/s</span>
+                    </div>
+                    <input type="range" id="sliderVelocity" min="250" max="1100" step="15" value="715">
+                </div>
+
+                <!-- Gravitatsiya -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-slate-300 font-medium">🌍 Gravitatsiya (g)</label>
+                        <span id="valGravity" class="mono font-bold text-slate-200">9.8 m/s²</span>
+                    </div>
+                    <input type="range" id="sliderGravity" min="0" max="25" step="0.2" value="9.8">
+                </div>
+
+                <!-- Shamol tezligi -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-slate-300 font-medium">💨 Shamol tezligi</label>
+                        <span id="valWind" class="mono font-bold text-cyan-400">0 m/s</span>
+                    </div>
+                    <input type="range" id="sliderWind" min="-30" max="30" step="1" value="0">
+                </div>
+
+                <!-- Tepki kuchi (Recoil) -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <label class="text-slate-300 font-medium">💥 Tepki kuchi (Otdacha)</label>
+                        <span id="valRecoil" class="mono font-bold text-slate-200">100%</span>
+                    </div>
+                    <input type="range" id="sliderRecoil" min="0" max="200" step="10" value="100">
+                </div>
+
+                <!-- Rentgen / Mexanizm ko'rinishi -->
+                <div class="pt-1 border-t border-slate-800 flex items-center justify-between">
+                    <span class="text-slate-300 font-medium">🔍 Ichki mexanizm (Rentgen)</span>
+                    <button id="xrayToggleBtn" class="px-2.5 py-1 rounded text-[11px] mono font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:border-red-500 transition">
+                        O'CHIQ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pastki Qism: Boshqaruv Yo'riqnomasi va Mobil Otish Tugmasi -->
+    <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="tactical-panel px-3 py-1.5 rounded-lg text-[11px] text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span><strong class="text-red-400">Nishonga olish:</strong> Sichqoncha / Sensor</span>
+            <span><strong class="text-red-400">O'q otish:</strong> Chap tugma / Space</span>
+            <span><strong class="text-red-400">Qayta o'qlash:</strong> R</span>
+            <span><strong class="text-red-400">Rejim:</strong> B</span>
+            <span><strong class="text-red-400">Rentgen:</strong> X</span>
+        </div>
+
+        <!-- Mobil qurilmalar uchun qulay otish tugmasi -->
+        <button id="mobileFireBtn" class="sm:hidden pointer-events-auto px-5 py-3 rounded-xl bg-red-600 active:bg-red-700 text-white font-extrabold text-sm tracking-wider shadow-lg shadow-red-600/40 border border-red-400">
+            🔥 OTISH
+        </button>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 2D AK-47 BALLISTIKA VA FIZIKA SIMULYATORI (IPIDAN IGNASIGACHA)
+         * ============================================================================
+         * Tarkibi:
+         * 1. Web Audio API sintezator (o'q ovozi, zatvor shaqillashi, gilza tushishi, gong zarbasi)
+         * 2. Mexanik AK-47 modeli (zatvor harakati, tepki prujinasi, alanga, olinadigan magazin, rentgen)
+         * 3. Haqiqiy ballistika fizikasi (gravitatsiya, shamol qarshiligi, rikoshet, teshish)
+         * 4. Interaktiv nishonlar (po'lat gonglar, parchalanuvchi yog'och qutilar, ballistik nishon)
+         */
+
+        // ============================================================================
+        // 1. WEB AUDIO API PROCEDURAL SOUND ENGINE (Tashqi fayllarsiz jonli tovushlar)
+        // ============================================================================
+        class TacticalAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // AK-47 7.62x39mm kuchli o'q uzish ovozi
+            playGunshot(timeScale = 1.0) {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const pitchMod = Math.max(0.45, Math.min(1.0, 0.5 + timeScale * 0.5));
+
+                // 1. Portlash shovqini (White/Pink Noise burst)
+                const bufferSize = this.ctx.sampleRate * 0.35;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.06));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(3200 * pitchMod, now);
+                filter.frequency.exponentialRampToValueAtTime(280 * pitchMod, now + 0.28);
+
+                const noiseGain = this.ctx.createGain();
+                noiseGain.gain.setValueAtTime(0.85, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
+
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(this.ctx.destination);
+                noise.start(now);
+
+                // 2. Past chastotali zarba (Sub-bass punch)
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(165 * pitchMod, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+
+                oscGain.gain.setValueAtTime(0.9, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+
+                // 3. Metall zatvor shaqillashi (Bolt carrier clack)
+                setTimeout(() => {
+                    this.playMetallicClack(1800 * pitchMod, 0.04, 0.18);
+                }, 28 / Math.max(0.2, timeScale));
+            }
+
+            // Bo'sh magazin klik ovozi (Dry fire)
+            playDryFire() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(2600, 0.025, 0.25);
+            }
+
+            // Rejim o'zgartirish (Perevodchik ognya klik)
+            playSelectorSwitch() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(1450, 0.035, 0.22);
+            }
+
+            // Magazin chiqarish va solish tovushlari
+            playMagOut() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(950, 0.06, 0.25);
+            }
+
+            playMagIn() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(1100, 0.05, 0.32);
+                setTimeout(() => this.playMetallicClack(1650, 0.04, 0.28), 70);
+            }
+
+            // Zatvorni tortib qo'yib yuborish (Charging handle rack)
+            playBoltRack() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(1400, 0.05, 0.3);
+                setTimeout(() => this.playMetallicClack(2100, 0.06, 0.35), 140);
+            }
+
+            // Gilza yerga urilganda jiringlash
+            playShellBounce(intensity = 0.5) {
+                if (!this.enabled) return;
+                this.init();
+                const freq = 4200 + Math.random() * 1400;
+                this.playMetallicClack(freq, 0.03, Math.min(0.12, intensity * 0.1));
+            }
+
+            // Po'lat gong nishoniga o'q tekkanda jiringlash
+            playSteelHit() {
+                if (!this.enabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const freqs = [1180, 1740, 2490];
+                freqs.forEach((f, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = idx === 0 ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(f + (Math.random() * 40 - 20), now);
+
+                    gain.gain.setValueAtTime(0.22 / (idx + 1), now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.66);
+                });
+            }
+
+            // Yog'och quti sinishi
+            playWoodShatter() {
+                if (!this.enabled) return;
+                this.init();
+                this.playMetallicClack(380, 0.09, 0.35);
+                setTimeout(() => this.playMetallicClack(520, 0.07, 0.25), 40);
+            }
+
+            playMetallicClack(freq, duration, volume) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.4, now + duration);
+
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.01);
+            }
+        }
+
+        const audio = new TacticalAudioEngine();
+
+        // ============================================================================
+        // 2. SIMULYATOR HOLATI VA KONFIGURATSIYA
+        // ============================================================================
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        let groundY = height - 70;
+
+        // Fizika sozlamalari
+        const physics = {
+            timeScale: 1.0,       // 0.1x dan 1.0x gacha
+            muzzleVelocity: 715,  // m/s (AK-47 standart 715 m/s)
+            gravity: 9.8,         // m/s^2
+            wind: 0,              // m/s (-30 dan +30 gacha)
+            recoilMult: 1.0,      // 0% dan 200% gacha
+            xrayMode: false       // Ichki mexanizm ko'rinishi
+        };
+
+        // Masshtab: 1 metr = 14 piksel (ekran o'lchamiga moslashadi)
+        const PIXELS_PER_METER = 14;
+
+        // Qurol obyekti va mexanizmi
+        const weapon = {
+            baseX: 190,
+            baseY: height * 0.52,
+            angle: 0,
+            targetAngle: 0,
+            // Tepki (Recoil) prujina fizikasi
+            recoilOffset: 0,
+            recoilVel: 0,
+            recoilAngle: 0,
+            recoilAngleVel: 0,
+            // Zatvor (Bolt carrier) harakati (0 = yopiq, 1 = to'liq orqada)
+            boltPos: 0,
+            boltVel: 0,
+            // Tepki (Trigger) bosilishi (0..1)
+            triggerPull: 0,
+            // O't ochish alangasi (Muzzle flash)
+            muzzleFlashTimer: 0,
+            // O'q-dori va Magazin
+            ammo: 30,
+            maxAmmo: 30,
+            chambered: true,      // Patronnikda o'q bormi
+            fireMode: 'AUTO',     // 'SAFE', 'SEMI', 'AUTO'
+            fireCooldown: 0,
+            rpm: 600,             // AK-47 daqiqasiga 600 ta o'q
+            isFiring: false,
+            triggerReleased: true,
+            // Qayta o'qlash animatsiyasi
+            isReloading: false,
+            reloadTimer: 0,
+            reloadDuration: 1.45, // soniya
+            magInserted: true,
+            magAnimY: 0,
+            magAnimAngle: 0
+        };
+
+        // Dinamik fizik obyektlar massivlari
+        let bullets = [];
+        let casings = [];
+        let droppedMags = [];
+        let particles = [];
+        let floatingTexts = [];
+        let targets = [];
+        let bulletHoles = [];
+
+        // Sichqoncha koordinatalari
+        const mouse = {
+            x: width * 0.7,
+            y: height * 0.5
+        };
+
+        // ============================================================================
+        // 3. INTERAKTIV NISHONLARNI YARATISH (SHOOTING RANGE)
+        // ============================================================================
+        function initTargets() {
+            targets = [];
+            bulletHoles = [];
+            groundY = height - 65;
+
+            const startX = Math.max(480, width * 0.48);
+            const availableW = Math.max(300, width - startX - 60);
+
+            // 1. Tebranuvchi Po'lat Gong (25m)
+            targets.push({
+                type: 'GONG',
+                id: 'GONG-1',
+                pivotX: startX + availableW * 0.18,
+                pivotY: groundY - 260,
+                chainLen: 120,
+                angle: 0,
+                angVel: 0,
+                radius: 26,
+                mass: 4.5,
+                hits: 0,
+                distanceLabel: '25m'
+            });
+
+            // 2. Parchalanuvchi Yog'och Quti (50m)
+            targets.push({
+                type: 'CRATE',
+                id: 'QUTI-1',
+                x: startX + availableW * 0.46,
+                y: groundY - 64,
+                w: 64,
+                h: 64,
+                hp: 100,
+                maxHp: 100,
+                broken: false,
+                distanceLabel: '50m'
+            });
+
+            // Ustidagi kichikroq ikkinchi quti
+            targets.push({
+                type: 'CRATE',
+                id: 'QUTI-2',
+                x: startX + availableW * 0.46 + 8,
+                y: groundY - 114,
+                w: 48,
+                h: 50,
+                hp: 70,
+                maxHp: 70,
+                broken: false,
+                distanceLabel: '50m'
+            });
+
+            // 3. Yuqori Po'lat Gong (75m)
+            targets.push({
+                type: 'GONG',
+                id: 'GONG-2',
+                pivotX: startX + availableW * 0.74,
+                pivotY: groundY - 310,
+                chainLen: 145,
+                angle: 0,
+                angVel: 0,
+                radius: 22,
+                mass: 3.5,
+                hits: 0,
+                distanceLabel: '75m'
+            });
+
+            // 4. Harakatlanuvchi Taktik Dron / Nishon (100m)
+            targets.push({
+                type: 'DRONE',
+                id: 'DRON-X',
+                baseX: startX + availableW * 0.88,
+                baseY: groundY - 170,
+                x: startX + availableW * 0.88,
+                y: groundY - 170,
+                w: 46,
+                h: 58,
+                phase: 0,
+                hp: 150,
+                maxHp: 150,
+                broken: false,
+                distanceLabel: '100m'
+            });
+        }
+
+        // ============================================================================
+        // 4. UI VA BOSHQARUV ELEMENTLARINI BOG'LASH
+        // ============================================================================
+        const ammoCountEl = document.getElementById('ammoCount');
+        const ammoVisualBar = document.getElementById('ammoVisualBar');
+        const weaponStatusBadge = document.getElementById('weaponStatusBadge');
+        const fireModeLabel = document.getElementById('fireModeLabel');
+
+        // 30 talik vizual patron katakchalarini yaratish
+        function buildAmmoVisualBar() {
+            ammoVisualBar.innerHTML = '';
+            for (let i = 0; i < 30; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'h-full rounded-[1px] bg-amber-400 transition-all duration-150';
+                ammoVisualBar.appendChild(cell);
+            }
+        }
+        buildAmmoVisualBar();
+
+        function updateHUD() {
+            const totalRounds = weapon.ammo + (weapon.chambered ? 1 : 0);
+            ammoCountEl.textContent = weapon.ammo;
+
+            const cells = ammoVisualBar.children;
+            for (let i = 0; i < 30; i++) {
+                if (i < weapon.ammo) {
+                    cells[i].className = 'h-full rounded-[1px] ' + (weapon.ammo <= 6 ? 'bg-red-500' : 'bg-amber-400');
+                } else {
+                    cells[i].className = 'h-full rounded-[1px] bg-slate-800/60';
+                }
+            }
+
+            if (weapon.isReloading) {
+                weaponStatusBadge.textContent = 'HOLAT: QAYTA O\'QLANMOQDA...';
+                weaponStatusBadge.className = 'mt-2 text-[11px] mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 inline-block';
+            } else if (weapon.fireMode === 'SAFE') {
+                weaponStatusBadge.textContent = 'HOLAT: XAVFSIZLIK REJIMI (BLOK)';
+                weaponStatusBadge.className = 'mt-2 text-[11px] mono px-2 py-0.5 rounded bg-slate-700/40 text-slate-300 border border-slate-600/40 inline-block';
+            } else if (totalRounds === 0) {
+                weaponStatusBadge.textContent = 'HOLAT: O\'Q TUGADI [R BOSING]';
+                weaponStatusBadge.className = 'mt-2 text-[11px] mono px-2 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/40 inline-block animate-pulse';
+            } else {
+                weaponStatusBadge.textContent = 'HOLAT: JANGOVAR TAYYOR';
+                weaponStatusBadge.className = 'mt-2 text-[11px] mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-block';
+            }
+        }
+
+        function setFireMode(mode) {
+            if (weapon.fireMode === mode) return;
+            weapon.fireMode = mode;
+            audio.playSelectorSwitch();
+
+            const labels = {
+                'SAFE': 'XAVFSIZ (ПР)',
+                'SEMI': 'YAKKA (ОД)',
+                'AUTO': 'AVTOMAT (АВ)'
+            };
+            fireModeLabel.textContent = labels[mode];
+
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                if (btn.dataset.mode === mode) {
+                    btn.className = 'mode-btn py-1.5 px-2 rounded text-[11px] mono font-bold border border-red-500/70 bg-red-500/20 text-red-400 transition';
+                } else {
+                    btn.className = 'mode-btn py-1.5 px-2 rounded text-[11px] mono font-bold border border-slate-700 bg-slate-900/80 text-slate-400 hover:text-white transition';
+                }
+            });
+            updateHUD();
+        }
+
+        function cycleFireMode() {
+            const order = ['SAFE', 'SEMI', 'AUTO'];
+            const next = order[(order.indexOf(weapon.fireMode) + 1) % order.length];
+            setFireMode(next);
+        }
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => setFireMode(btn.dataset.mode));
+        });
+
+        // Slayderlarni sozlash
+        const sliderTimeScale = document.getElementById('sliderTimeScale');
+        const sliderVelocity = document.getElementById('sliderVelocity');
+        const sliderGravity = document.getElementById('sliderGravity');
+        const sliderWind = document.getElementById('sliderWind');
+        const sliderRecoil = document.getElementById('sliderRecoil');
+
+        sliderTimeScale.addEventListener('input', (e) => {
+            physics.timeScale = parseFloat(e.target.value);
+            document.getElementById('valTimeScale').textContent = physics.timeScale.toFixed(2) + 'x';
+        });
+
+        sliderVelocity.addEventListener('input', (e) => {
+            physics.muzzleVelocity = parseFloat(e.target.value);
+            document.getElementById('valVelocity').textContent = physics.muzzleVelocity + ' m/s';
+            document.getElementById('telVelocity').textContent = physics.muzzleVelocity + ' m/s';
+        });
+
+        sliderGravity.addEventListener('input', (e) => {
+            physics.gravity = parseFloat(e.target.value);
+            document.getElementById('valGravity').textContent = physics.gravity.toFixed(1) + ' m/s²';
+        });
+
+        sliderWind.addEventListener('input', (e) => {
+            physics.wind = parseFloat(e.target.value);
+            const dir = physics.wind > 0 ? '→' : (physics.wind < 0 ? '←' : '');
+            document.getElementById('valWind').textContent = `${Math.abs(physics.wind)} m/s ${dir}`;
+        });
+
+        sliderRecoil.addEventListener('input', (e) => {
+            physics.recoilMult = parseFloat(e.target.value) / 100;
+            document.getElementById('valRecoil').textContent = e.target.value + '%';
+        });
+
+        document.getElementById('resetPhysicsBtn').addEventListener('click', () => {
+            sliderTimeScale.value = 1.0; physics.timeScale = 1.0;
+            sliderVelocity.value = 715; physics.muzzleVelocity = 715;
+            sliderGravity.value = 9.8; physics.gravity = 9.8;
+            sliderWind.value = 0; physics.wind = 0;
+            sliderRecoil.value = 100; physics.recoilMult = 1.0;
+
+            document.getElementById('valTimeScale').textContent = '1.00x';
+            document.getElementById('valVelocity').textContent = '715 m/s';
+            document.getElementById('telVelocity').textContent = '715 m/s';
+            document.getElementById('valGravity').textContent = '9.8 m/s²';
+            document.getElementById('valWind').textContent = '0 m/s';
+            document.getElementById('valRecoil').textContent = '100%';
+        });
+
+        // Rentgen rejimi tugmasi
+        const xrayToggleBtn = document.getElementById('xrayToggleBtn');
+        function toggleXray() {
+            physics.xrayMode = !physics.xrayMode;
+            xrayToggleBtn.textContent = physics.xrayMode ? 'YONIQ' : 'O\'CHIQ';
+            xrayToggleBtn.className = physics.xrayMode
+                ? 'px-2.5 py-1 rounded text-[11px] mono font-bold bg-red-500/20 text-red-400 border border-red-500 transition'
+                : 'px-2.5 py-1 rounded text-[11px] mono font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:border-red-500 transition';
+        }
+        xrayToggleBtn.addEventListener('click', toggleXray);
+
+        // Ovoz tugmasi
+        const audioToggleBtn = document.getElementById('audioToggleBtn');
+        audioToggleBtn.addEventListener('click', () => {
+            audio.enabled = !audio.enabled;
+            document.getElementById('audioIcon').textContent = audio.enabled ? '🔊' : '🔇';
+        });
+
+        // Fizika panelini yig'ish/ochish
+        const physicsPanel = document.getElementById('physicsPanel');
+        document.getElementById('toggleControlsBtn').addEventListener('click', () => {
+            physicsPanel.classList.toggle('hidden');
+        });
+
+        document.getElementById('reloadBtn').addEventListener('click', startReload);
+        document.getElementById('resetTargetsBtn').addEventListener('click', initTargets);
+
+        // ============================================================================
+        // 5. O'Q OTISH VA QAYTA O'QLASH MEXANIKASI
+        // ============================================================================
+        function getWeaponTransform() {
+            const currentAngle = weapon.angle + weapon.recoilAngle;
+            const cos = Math.cos(currentAngle);
+            const sin = Math.sin(currentAngle);
+            const x = weapon.baseX - cos * weapon.recoilOffset;
+            const y = weapon.baseY - sin * weapon.recoilOffset;
+            return { x, y, angle: currentAngle, cos, sin };
+        }
+
+        function localToWorld(lx, ly, transform) {
+            return {
+                x: transform.x + lx * transform.cos - ly * transform.sin,
+                y: transform.y + lx * transform.sin + ly * transform.cos
+            };
+        }
+
+        function fireRound() {
+            if (weapon.isReloading) return;
+
+            if (weapon.fireMode === 'SAFE') {
+                audio.playDryFire();
+                spawnFloatingText(weapon.baseX + 30, weapon.baseY - 45, 'XAVFSIZLIK REJIMI!', '#94a3b8');
+                weapon.triggerReleased = false;
+                return;
+            }
+
+            if (!weapon.chambered && weapon.ammo <= 0) {
+                audio.playDryFire();
+                spawnFloatingText(weapon.baseX + 30, weapon.baseY - 45, 'O\'Q TUGADI [R]', '#ef4444');
+                weapon.triggerReleased = false;
+                return;
+            }
+
+            // O'q uzish sikli
+            if (weapon.chambered) {
+                weapon.chambered = false;
+            } else if (weapon.ammo > 0) {
+                weapon.ammo--;
+            }
+
+            // Keyingi o'qni magazindan patronnikka yuklash
+            if (weapon.ammo > 0) {
+                weapon.ammo--;
+                weapon.chambered = true;
+            }
+
+            weapon.fireCooldown = 60 / weapon.rpm;
+            weapon.muzzleFlashTimer = 0.045;
+            weapon.boltPos = 1.0; // Zatvor to'liq orqaga ketadi
+            weapon.boltVel = 0;
+
+            // Tepki kuchi (Recoil physics)
+            const kick = 14 * physics.recoilMult;
+            const climb = (0.045 + Math.random() * 0.025) * physics.recoilMult;
+            weapon.recoilVel += kick * 18;
+            weapon.recoilAngleVel -= climb * 9;
+
+            audio.playGunshot(physics.timeScale);
+
+            const tr = getWeaponTransform();
+
+            // 1. Stvol uchidan 7.62x39mm o'q yaratish
+            const muzzlePos = localToWorld(232, -16, tr);
+            const spread = (Math.random() - 0.5) * 0.012;
+            const shotAngle = tr.angle + spread;
+            const speedPx = physics.muzzleVelocity * (PIXELS_PER_METER * 0.22);
+
+            bullets.push({
+                x: muzzlePos.x,
+                y: muzzlePos.y,
+                vx: Math.cos(shotAngle) * speedPx,
+                vy: Math.sin(shotAngle) * speedPx,
+                trail: [{ x: muzzlePos.x, y: muzzlePos.y }],
+                speedMs: physics.muzzleVelocity,
+                active: true,
+                ricochets: 0
+            });
+
+            // 2. Zatvor oynasidan issiq jez gilza (brass casing) uchib chiqishi
+            const ejectionPort = localToWorld(28, -19, tr);
+            const ejectAngle = tr.angle - Math.PI * 0.42 + (Math.random() - 0.5) * 0.25;
+            const ejectSpeed = 160 + Math.random() * 70;
+
+            casings.push({
+                x: ejectionPort.x,
+                y: ejectionPort.y,
+                vx: Math.cos(ejectAngle) * ejectSpeed + (Math.random() * 30 - 15),
+                vy: Math.sin(ejectAngle) * ejectSpeed - 60,
+                angle: tr.angle,
+                angVel: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 10),
+                bounces: 0,
+                alpha: 1.0,
+                life: 8.0
+            });
+
+            // 3. Stvol uchidan tutun va uchqun zarralari
+            for (let i = 0; i < 8; i++) {
+                const pAngle = shotAngle + (Math.random() - 0.5) * 0.45;
+                const pSpeed = 80 + Math.random() * 240;
+                particles.push({
+                    x: muzzlePos.x,
+                    y: muzzlePos.y,
+                    vx: Math.cos(pAngle) * pSpeed,
+                    vy: Math.sin(pAngle) * pSpeed,
+                    size: 2 + Math.random() * 3,
+                    color: i < 4 ? '#fbbf24' : 'rgba(203, 213, 225, 0.35)',
+                    life: 0.18 + Math.random() * 0.25,
+                    maxLife: 0.43,
+                    gravity: i < 4 ? 120 : -25
+                });
+            }
+
+            updateHUD();
+        }
+
+        function startReload() {
+            if (weapon.isReloading) return;
+            if (weapon.ammo === weapon.maxAmmo && weapon.chambered) return;
+
+            weapon.isReloading = true;
+            weapon.reloadTimer = 0;
+            weapon.magInserted = false;
+            audio.playMagOut();
+
+            // Bo'sh yoki yarim bo'sh magazinni fizik obyekt sifatida yerga tashlash
+            const tr = getWeaponTransform();
+            const magWorld = localToWorld(45, 28, tr);
+            droppedMags.push({
+                x: magWorld.x,
+                y: magWorld.y,
+                vx: (Math.random() - 0.5) * 50,
+                vy: 60,
+                angle: tr.angle + 0.25,
+                angVel: (Math.random() > 0.5 ? 1 : -1) * 4.5,
+                bounces: 0,
+                life: 7.0
+            });
+
+            updateHUD();
+        }
+
+        function spawnFloatingText(x, y, text, color = '#ffffff') {
+            floatingTexts.push({
+                x, y, text, color,
+                vy: -38,
+                life: 1.15,
+                maxLife: 1.15
+            });
+        }
+
+        // ============================================================================
+        // 6. KLAWIATURA VA SICHQONCHA / TOUCH HODISALARI
+        // ============================================================================
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target !== canvas) return;
+            if (e.button === 0) {
+                weapon.isFiring = true;
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) {
+                weapon.isFiring = false;
+                weapon.triggerReleased = true;
+            }
+        });
+
+        // Touch qo'llab-quvvatlash
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const t = e.touches[0];
+            mouse.x = t.clientX;
+            mouse.y = t.clientY;
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const t = e.touches[0];
+            mouse.x = t.clientX;
+            mouse.y = t.clientY;
+        }, { passive: false });
+
+        const mobileFireBtn = document.getElementById('mobileFireBtn');
+        mobileFireBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            weapon.isFiring = true;
+        });
+        mobileFireBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            weapon.isFiring = false;
+            weapon.triggerReleased = true;
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyR') startReload();
+            if (e.code === 'KeyB') cycleFireMode();
+            if (e.code === 'KeyC') initTargets();
+            if (e.code === 'KeyX') toggleXray();
+            if (e.code === 'Space') {
+                e.preventDefault();
+                weapon.isFiring = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                weapon.isFiring = false;
+                weapon.triggerReleased = true;
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            groundY = height - 65;
+            weapon.baseX = Math.min(200, width * 0.18);
+            weapon.baseY = height * 0.52;
+            initTargets();
+        });
+
+        // ============================================================================
+        // 7. FIZIKA YANGILASH SIKLI (UPDATE LOOP)
+        // ============================================================================
+        function update(rawDt) {
+            const dt = Math.min(rawDt, 0.05) * physics.timeScale;
+
+            // Qurol burchagini sichqonchaga qarab silliq burish
+            const dx = mouse.x - weapon.baseX;
+            const dy = mouse.y - weapon.baseY;
+            weapon.targetAngle = Math.max(-0.85, Math.min(0.65, Math.atan2(dy, Math.max(40, dx))));
+            weapon.angle += (weapon.targetAngle - weapon.angle) * Math.min(1, rawDt * 18);
+
+            document.getElementById('telAngle').textContent = (-weapon.angle * 180 / Math.PI).toFixed(1) + '°';
+
+            // Tepki prujinasi (Damped Harmonic Oscillator)
+            const springK = 260;
+            const damping = 18;
+            const accelOffset = -springK * weapon.recoilOffset - damping * weapon.recoilVel;
+            weapon.recoilVel += accelOffset * dt;
+            weapon.recoilOffset += weapon.recoilVel * dt;
+            if (weapon.recoilOffset < 0) {
+                weapon.recoilOffset = 0;
+                weapon.recoilVel = 0;
+            }
+
+            const angleSpring = 190;
+            const angleDamp = 15;
+            const accelAngle = -angleSpring * weapon.recoilAngle - angleDamp * weapon.recoilAngleVel;
+            weapon.recoilAngleVel += accelAngle * dt;
+            weapon.recoilAngle += weapon.recoilAngleVel * dt;
+
+            // Zatvor (Bolt carrier) qaytish prujinasi
+            if (weapon.boltPos > 0) {
+                weapon.boltVel -= 42 * dt; // Qaytaruvchi prujina kuchi
+                weapon.boltPos += weapon.boltVel * dt;
+                if (weapon.boltPos <= 0) {
+                    weapon.boltPos = 0;
+                    weapon.boltVel = 0;
+                }
+            }
+            document.getElementById('telBolt').textContent = weapon.boltPos > 0.02
+                ? `ORQADA (${Math.round(weapon.boltPos * 100)}%)`
+                : 'YOPIQ (0%)';
+
+            // Trigger (tepkining) bosilish animatsiyasi
+            const targetTrig = weapon.isFiring ? 1 : 0;
+            weapon.triggerPull += (targetTrig - weapon.triggerPull) * Math.min(1, dt * 35);
+
+            // Alanga taymeri
+            if (weapon.muzzleFlashTimer > 0) {
+                weapon.muzzleFlashTimer -= dt;
+            }
+
+            // Otish taymeri
+            if (weapon.fireCooldown > 0) {
+                weapon.fireCooldown -= dt;
+            }
+
+            if (weapon.isFiring && weapon.fireCooldown <= 0) {
+                if (weapon.fireMode === 'AUTO') {
+                    fireRound();
+                } else if (weapon.fireMode === 'SEMI' && weapon.triggerReleased) {
+                    fireRound();
+                    weapon.triggerReleased = false;
+                } else if (weapon.fireMode === 'SAFE' && weapon.triggerReleased) {
+                    fireRound();
+                }
+            }
+
+            // Qayta o'qlash (Reload) jarayoni
+            if (weapon.isReloading) {
+                weapon.reloadTimer += dt;
+                const progress = weapon.reloadTimer / weapon.reloadDuration;
+
+                if (progress < 0.55) {
+                    // Yangi magazin pastdan ko'tarilmoqda
+                    weapon.magAnimY = (1 - progress / 0.55) * 95;
+                    weapon.magAnimAngle = (1 - progress / 0.55) * 0.45;
+                } else if (!weapon.magInserted) {
+                    // Magazin joyiga o'rnashdi
+                    weapon.magInserted = true;
+                    weapon.magAnimY = 0;
+                    weapon.magAnimAngle = 0;
+                    audio.playMagIn();
+                } else if (progress >= 0.72 && progress < 0.88) {
+                    // Zatvorni tortib qo'yib yuborish (agar patronnik bo'sh bo'lsa)
+                    if (!weapon.chambered) {
+                        const rackP = (progress - 0.72) / 0.16;
+                        weapon.boltPos = Math.sin(rackP * Math.PI);
+                    }
+                }
+
+                if (weapon.reloadTimer >= weapon.reloadDuration) {
+                    weapon.isReloading = false;
+                    weapon.ammo = weapon.maxAmmo;
+                    if (!weapon.chambered) {
+                        weapon.chambered = true;
+                        weapon.ammo--;
+                        audio.playBoltRack();
+                    }
+                    weapon.boltPos = 0;
+                    updateHUD();
+                }
+            }
+
+            // ========================================================================
+            // O'QLAR BALLISTIKASI VA TO'QNASHUVLAR
+            // ========================================================================
+            const gravPx = physics.gravity * PIXELS_PER_METER * 2.2;
+            const windPx = physics.wind * PIXELS_PER_METER * 1.6;
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                if (!b.active) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                const prevX = b.x;
+                const prevY = b.y;
+
+                // Aerodinamik qarshilik va shamol ta'siri
+                const drag = 0.18;
+                b.vx += (windPx - b.vx * drag) * dt;
+                b.vy += (gravPx - b.vy * drag) * dt;
+
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+
+                // Joriy tezlikni m/s da hisoblash
+                const currentSpeedPx = Math.hypot(b.vx, b.vy);
+                b.speedMs = Math.round(currentSpeedPx / (PIXELS_PER_METER * 0.22));
+
+                b.trail.push({ x: b.x, y: b.y });
+                if (b.trail.length > 14) b.trail.shift();
+
+                // Nishonlar bilan to'qnashuvni tekshirish (Ray-segment check)
+                checkBulletCollisions(b, prevX, prevY);
+
+                // Yerga urilish (Rikoshet yoki tuproqqa kirish)
+                if (b.active && b.y >= groundY) {
+                    const impactAngle = Math.abs(Math.atan2(b.vy, b.vx));
+                    if (impactAngle < 0.24 && b.ricochets < 1 && b.speedMs > 200) {
+                        // Rikoshet!
+                        b.y = groundY - 1;
+                        b.vy = -b.vy * 0.45;
+                        b.vx *= 0.72;
+                        b.ricochets++;
+                        spawnImpactSparks(b.x, groundY, 8, '#fbbf24');
+                        spawnFloatingText(b.x, groundY - 15, 'RIKOCHET!', '#fbbf24');
+                    } else {
+                        spawnImpactSparks(b.x, groundY, 6, '#94a3b8');
+                        b.active = false;
+                    }
+                }
+
+                // Ekrandan chiqib ketish
+                if (b.x > width + 100 || b.x < -100 || b.y < -300) {
+                    b.active = false;
+                }
+            }
+
+            // ========================================================================
+            // UCHIB CHIQUVCHI GILZALAR FIZIKASI
+            // ========================================================================
+            for (let i = casings.length - 1; i >= 0; i--) {
+                const c = casings[i];
+                c.vy += 680 * dt;
+                c.vx += windPx * 0.25 * dt;
+                c.x += c.vx * dt;
+                c.y += c.vy * dt;
+                c.angle += c.angVel * dt;
+                c.life -= dt;
+
+                if (c.y >= groundY - 3) {
+                    c.y = groundY - 3;
+                    if (Math.abs(c.vy) > 35) {
+                        audio.playShellBounce(Math.abs(c.vy) / 250);
+                    }
+                    c.vy = -c.vy * 0.42;
+                    c.vx *= 0.68;
+                    c.angVel *= 0.55;
+                    c.bounces++;
+                }
+
+                if (c.life <= 0) {
+                    casings.splice(i, 1);
+                }
+            }
+
+            // ========================================================================
+            // TASHLANGAN MAGAZINLAR FIZIKASI
+            // ========================================================================
+            for (let i = droppedMags.length - 1; i >= 0; i--) {
+                const m = droppedMags[i];
+                m.vy += 750 * dt;
+                m.x += m.vx * dt;
+                m.y += m.vy * dt;
+                m.angle += m.angVel * dt;
+                m.life -= dt;
+
+                if (m.y >= groundY - 14) {
+                    m.y = groundY - 14;
+                    if (Math.abs(m.vy) > 40) {
+                        audio.playShellBounce(0.9);
+                    }
+                    m.vy = -m.vy * 0.3;
+                    m.vx *= 0.5;
+                    m.angVel = 0;
+                    m.angle = Math.PI * 0.48;
+                }
+
+                if (m.life <= 0) droppedMags.splice(i, 1);
+            }
+
+            // ========================================================================
+            // NISHONLAR FIZIKASI (TEBRANISH VA DRON HARAKATI)
+            // ========================================================================
+            targets.forEach(t => {
+                if (t.type === 'GONG') {
+                    // Mayatnik (Pendulum) fizikasi
+                    const gPendulum = 14.0;
+                    const angAccel = -(gPendulum / (t.chainLen / 60)) * Math.sin(t.angle) - 1.2 * t.angVel;
+                    t.angVel += angAccel * dt;
+                    t.angle += t.angVel * dt;
+                } else if (t.type === 'DRONE' && !t.broken) {
+                    t.phase += dt * 1.8;
+                    t.y = t.baseY + Math.sin(t.phase) * 55;
+                    t.x = t.baseX + Math.cos(t.phase * 0.7) * 22;
+                }
+            });
+
+            // Zarralar va suzuvchi matnlar
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vy += (p.gravity || 0) * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        // ============================================================================
+        // 8. NISHONLARGA ZARBA VA TESHISH LOGIKASI
+        // ============================================================================
+        function checkBulletCollisions(b, prevX, prevY) {
+            // Segment bo'yicha bir nechta nuqtani tekshirish (yuqori tezlikdagi o'q o'tib ketmasligi uchun)
+            const steps = 6;
+            for (let s = 1; s <= steps; s++) {
+                if (!b.active) break;
+                const cx = prevX + (b.x - prevX) * (s / steps);
+                const cy = prevY + (b.y - prevY) * (s / steps);
+
+                for (const t of targets) {
+                    if (t.type === 'GONG') {
+                        const gx = t.pivotX + Math.sin(t.angle) * t.chainLen;
+                        const gy = t.pivotY + Math.cos(t.angle) * t.chainLen;
+                        const dist = Math.hypot(cx - gx, cy - gy);
+
+                        if (dist <= t.radius + 4) {
+                            // Po'lat gongga zarba!
+                            audio.playSteelHit();
+                            t.hits++;
+                            const impulse = (b.speedMs / 715) * 5.2;
+                            t.angVel += impulse;
+
+                            spawnImpactSparks(cx, cy, 18, '#fbbf24');
+                            document.getElementById('telImpact').textContent = `GONG (${b.speedMs} m/s)`;
+                            spawnFloatingText(gx, gy - 32, `ZARBA! ${b.speedMs} m/s`, '#fbbf24');
+
+                            // O'q po'latdan sapchib (fragmentatsiya) ketadi
+                            b.vx = -b.vx * 0.25 + (Math.random() - 0.5) * 150;
+                            b.vy = -Math.abs(b.vy) * 0.4 - 120;
+                            b.ricochets++;
+                            if (b.ricochets > 1) b.active = false;
+                            return;
+                        }
+                    } else if (t.type === 'CRATE' && !t.broken) {
+                        if (cx >= t.x && cx <= t.x + t.w && cy >= t.y && cy <= t.y + t.h) {
+                            const dmg = Math.round((b.speedMs / 715) * 42);
+                            t.hp -= dmg;
+                            spawnImpactSparks(cx, cy, 10, '#d97706');
+                            document.getElementById('telImpact').textContent = `QUTI (-${dmg} HP)`;
+
+                            if (t.hp <= 0) {
+                                t.broken = true;
+                                audio.playWoodShatter();
+                                shatterCrate(t);
+                                spawnFloatingText(t.x + t.w / 2, t.y, 'PARCHALANDI!', '#ef4444');
+                            } else {
+                                bulletHoles.push({ x: cx, y: cy, target: t });
+                                spawnFloatingText(cx, cy - 10, `-${dmg}`, '#f59e0b');
+                            }
+
+                            // 7.62mm o'q yog'ochni teshib o'tadi, lekin tezligi pasayadi!
+                            b.vx *= 0.62;
+                            b.vy *= 0.62;
+                            b.x = t.x + t.w + 4;
+                            return;
+                        }
+                    } else if (t.type === 'DRONE' && !t.broken) {
+                        if (cx >= t.x - t.w / 2 && cx <= t.x + t.w / 2 &&
+                            cy >= t.y - t.h / 2 && cy <= t.y + t.h / 2) {
+                            const dmg = Math.round((b.speedMs / 715) * 55);
+                            t.hp -= dmg;
+                            audio.playSteelHit();
+                            spawnImpactSparks(cx, cy, 14, '#38bdf8');
+                            document.getElementById('telImpact').textContent = `DRON (-${dmg} HP)`;
+
+                            if (t.hp <= 0) {
+                                t.broken = true;
+                                audio.playWoodShatter();
+                                shatterDrone(t);
+                                spawnFloatingText(t.x, t.y - 20, 'YO\'Q QILINDI!', '#ef4444');
+                            } else {
+                                spawnFloatingText(cx, cy - 15, `-${dmg} HP`, '#38bdf8');
+                            }
+                            b.active = false;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        function spawnImpactSparks(x, y, count, color) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 60 + Math.random() * 260;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp - 60,
+                    size: 1.8 + Math.random() * 2.5,
+                    color,
+                    life: 0.25 + Math.random() * 0.35,
+                    maxLife: 0.6,
+                    gravity: 420
+                });
+            }
+        }
+
+        function shatterCrate(crate) {
+            for (let i = 0; i < 18; i++) {
+                particles.push({
+                    x: crate.x + Math.random() * crate.w,
+                    y: crate.y + Math.random() * crate.h,
+                    vx: (Math.random() - 0.3) * 260,
+                    vy: -120 - Math.random() * 220,
+                    size: 5 + Math.random() * 7,
+                    color: i % 2 === 0 ? '#92400e' : '#b45309',
+                    life: 1.2 + Math.random() * 0.6,
+                    maxLife: 1.8,
+                    gravity: 650,
+                    isDebris: true
+                });
+            }
+        }
+
+        function shatterDrone(drone) {
+            for (let i = 0; i < 22; i++) {
+                particles.push({
+                    x: drone.x + (Math.random() - 0.5) * drone.w,
+                    y: drone.y + (Math.random() - 0.5) * drone.h,
+                    vx: (Math.random() - 0.5) * 320,
+                    vy: -150 - Math.random() * 240,
+                    size: 4 + Math.random() * 6,
+                    color: i % 2 === 0 ? '#ef4444' : '#334155',
+                    life: 1.3 + Math.random() * 0.5,
+                    maxLife: 1.8,
+                    gravity: 620,
+                    isDebris: true
+                });
+            }
+        }
+
+        // ============================================================================
+        // 9. CHIZISH FUNKSIYALARI (DETALLASHGAN 2D AK-47 VA MUHIT)
+        // ============================================================================
+        function drawEnvironment() {
+            // Orqa fon gradyenti (Taktik poligon)
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, '#090b0e');
+            bgGrad.addColorStop(0.7, '#0f1319');
+            bgGrad.addColorStop(1, '#141922');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Ballistik o'lchov to'ri (Grid)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+            ctx.lineWidth = 1;
+            const gridSize = 45;
+            for (let x = 0; x < width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, groundY);
+                ctx.stroke();
+            }
+            for (let y = 0; y < groundY; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+
+            // Shamol yo'nalishi indikatorlari (havoda suzuvchi chiziqlar)
+            if (Math.abs(physics.wind) > 0) {
+                const t = performance.now() * 0.001;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+                ctx.lineWidth = 1.5;
+                for (let i = 0; i < 12; i++) {
+                    const wx = ((i * 173 + t * physics.wind * 18) % width + width) % width;
+                    const wy = 90 + (i * 53) % (groundY - 140);
+                    ctx.beginPath();
+                    ctx.moveTo(wx, wy);
+                    ctx.lineTo(wx + physics.wind * 1.4, wy);
+                    ctx.stroke();
+                }
+            }
+
+            // Yer yuzasi (Poligon zamini)
+            ctx.fillStyle = '#0b0d11';
+            ctx.fillRect(0, groundY, width, height - groundY);
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(width, groundY);
+            ctx.stroke();
+
+            // Masofa belgilari (10m, 25m, 50m, 75m, 100m)
+            ctx.fillStyle = '#64748b';
+            ctx.font = '600 11px "JetBrains Mono"';
+            const markers = [
+                { label: '0m [STVOL]', x: weapon.baseX + 230 },
+                { label: '25m', x: width * 0.52 },
+                { label: '50m', x: width * 0.68 },
+                { label: '75m', x: width * 0.82 },
+                { label: '100m', x: width * 0.94 }
+            ];
+            markers.forEach(m => {
+                if (m.x < width - 25) {
+                    ctx.fillRect(m.x, groundY, 2, 8);
+                    ctx.fillText(m.label, m.x - 16, groundY + 22);
+                }
+            });
+        }
+
+        function drawTargets() {
+            targets.forEach(t => {
+                if (t.type === 'GONG') {
+                    // Ustun va zanjir
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(t.pivotX, t.pivotY - 15);
+                    ctx.lineTo(t.pivotX, groundY);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#475569';
+                    ctx.fillRect(t.pivotX - 18, t.pivotY - 18, 36, 8);
+
+                    const gx = t.pivotX + Math.sin(t.angle) * t.chainLen;
+                    const gy = t.pivotY + Math.cos(t.angle) * t.chainLen;
+
+                    // Zanjir
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 2.5;
+                    ctx.setLineDash([4, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(t.pivotX, t.pivotY - 12);
+                    ctx.lineTo(gx, gy);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    // Po'lat Gong diski
+                    ctx.save();
+                    ctx.translate(gx, gy);
+                    ctx.rotate(-t.angle);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, t.radius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.stroke();
+
+                    // Markaziy nishon halqasi
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+
+                } else if (t.type === 'CRATE' && !t.broken) {
+                    ctx.save();
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(t.x, t.y, t.w, t.h);
+
+                    ctx.strokeStyle = '#b45309';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(t.x + 1.5, t.y + 1.5, t.w - 3, t.h - 3);
+
+                    // Diagonal taxta chiziq
+                    ctx.beginPath();
+                    ctx.moveTo(t.x + 4, t.y + 4);
+                    ctx.lineTo(t.x + t.w - 4, t.y + t.h - 4);
+                    ctx.stroke();
+
+                    // Zarar yoriqlari
+                    if (t.hp < t.maxHp) {
+                        ctx.strokeStyle = '#1c1917';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(t.x + t.w * 0.5, t.y);
+                        ctx.lineTo(t.x + t.w * 0.4, t.y + t.h * 0.5);
+                        ctx.lineTo(t.x + t.w * 0.65, t.y + t.h);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                } else if (t.type === 'DRONE' && !t.broken) {
+                    ctx.save();
+                    ctx.translate(t.x, t.y);
+
+                    // Parvona (Rotor) animatsiyasi
+                    const rotorW = 34 * Math.sin(performance.now() * 0.04);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-rotorW, -t.h / 2 - 6);
+                    ctx.lineTo(rotorW, -t.h / 2 - 6);
+                    ctx.stroke();
+
+                    // Dron korpusi
+                    ctx.fillStyle = '#1e293b';
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.roundRect(-t.w / 2, -t.h / 2, t.w, t.h, 8);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Markaziy sensor ko'zi
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(0, -4, 7, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // HP chizig'i
+                    const hpRatio = Math.max(0, t.hp / t.maxHp);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(-18, t.h / 2 + 6, 36, 4);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(-18, t.h / 2 + 6, 36 * hpRatio, 4);
+
+                    ctx.restore();
+                }
+            });
+
+            // Qutilardagi o'q teshiklari
+            bulletHoles.forEach(h => {
+                if (!h.target.broken) {
+                    ctx.fillStyle = '#090d16';
+                    ctx.beginPath();
+                    ctx.arc(h.x, h.y, 2.6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+        }
+
+        // ============================================================================
+        // DETALLASHGAN 2D AK-47 VEKTOR/CANVAS MODELI (IPIDAN IGNASIGACHA)
+        // ============================================================================
+        function drawAK47() {
+            const tr = getWeaponTransform();
+            ctx.save();
+            ctx.translate(tr.x, tr.y);
+            ctx.rotate(tr.angle);
+
+            const xray = physics.xrayMode;
+
+            // 1. NISHONGA OLISH CHIZIG'I (Lazer ko'rsatkich)
+            if (weapon.fireMode !== 'SAFE') {
+                const laserGrad = ctx.createLinearGradient(232, -16, 650, -16);
+                laserGrad.addColorStop(0, 'rgba(239, 68, 68, 0.55)');
+                laserGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                ctx.strokeStyle = laserGrad;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(232, -16);
+                ctx.lineTo(650, -16);
+                ctx.stroke();
+            }
+
+            // 2. OLINADIGAN EGIK MAGAZIN (30-Round Banana Magazine)
+            if (weapon.magInserted || weapon.isReloading) {
+                ctx.save();
+                ctx.translate(48, 12 + weapon.magAnimY);
+                ctx.rotate(weapon.magAnimAngle);
+
+                // Magazin tanasi (egik shakl)
+                ctx.fillStyle = xray ? 'rgba(30, 41, 59, 0.55)' : '#181c23';
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-14, 0);
+                ctx.quadraticCurveTo(-8, 48, 14, 86);
+                ctx.lineTo(36, 78);
+                ctx.quadraticCurveTo(16, 40, 12, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Magazin qovurg'alari (stiffening ribs)
+                ctx.strokeStyle = '#272e3a';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-4, 15);
+                ctx.quadraticCurveTo(4, 48, 22, 76);
+                ctx.stroke();
+
+                // Rentgen rejimida magazin ichidagi patronlar va prujina!
+                if (xray) {
+                    const visibleRounds = Math.min(10, weapon.ammo);
+                    for (let r = 0; r < visibleRounds; r++) {
+                        const ry = 8 + r * 6.5;
+                        const rx = -2 + r * 1.9;
+                        // Jez gilza
+                        ctx.fillStyle = '#f59e0b';
+                        ctx.fillRect(rx - 6, ry, 14, 4);
+                        // Mis o'q uchi
+                        ctx.fillStyle = '#ea580c';
+                        ctx.beginPath();
+                        ctx.moveTo(rx + 8, ry);
+                        ctx.lineTo(rx + 14, ry + 2);
+                        ctx.lineTo(rx + 8, ry + 4);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 3. YOG'OCH QO'NDOQ (Wooden Buttstock - Lamina)
+            const woodGrad = ctx.createLinearGradient(-155, -15, -55, 35);
+            woodGrad.addColorStop(0, '#7c2d12');
+            woodGrad.addColorStop(0.5, '#9a3412');
+            woodGrad.addColorStop(1, '#5c1d0c');
+
+            ctx.fillStyle = xray ? 'rgba(124, 45, 18, 0.35)' : woodGrad;
+            ctx.strokeStyle = '#431407';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(-55, -14);
+            ctx.lineTo(-155, -4);
+            ctx.lineTo(-158, 34);
+            ctx.quadraticCurveTo(-110, 26, -55, 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Qo'ndoq orqa po'lat plastinasi
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(-159, -4, 4, 38);
+
+            // 4. TO'PPONCHA TUTQICHI (Pistol Grip)
+            ctx.fillStyle = xray ? 'rgba(67, 20, 7, 0.45)' : '#451a03';
+            ctx.strokeStyle = '#290f02';
+            ctx.beginPath();
+            ctx.moveTo(-36, 12);
+            ctx.lineTo(-52, 54);
+            ctx.lineTo(-32, 58);
+            ctx.lineTo(-18, 12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 5. TEPKI VA TEPKI QO'RIQLAGICHI (Trigger & Trigger Guard)
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(-12, 16, 11, 0, Math.PI);
+            ctx.stroke();
+
+            // Harakatlanuvchi tepki (Trigger)
+            ctx.save();
+            ctx.translate(-12, 12);
+            ctx.rotate(weapon.triggerPull * 0.48);
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(-3, 7, 1, 11);
+            ctx.stroke();
+            ctx.restore();
+
+            // 6. STVOL QUTISI (Receiver - Matte Black Steel)
+            ctx.fillStyle = xray ? 'rgba(15, 23, 42, 0.45)' : '#14181f';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(-56, -18, 126, 30, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            // 7. STVOL (Barrel), GAZ TRUBKASI VA YOG'OCH QOPLAMA (Handguard)
+            // Asosiy po'lat stvol
+            ctx.fillStyle = '#1e242d';
+            ctx.fillRect(70, -19, 152, 6);
+
+            // Qiya kompensator (Slant Muzzle Brake - AKM/AK-47 klassik uchi)
+            ctx.fillStyle = '#0f131a';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(222, -20);
+            ctx.lineTo(236, -20);
+            ctx.lineTo(232, -12);
+            ctx.lineTo(222, -12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Oldingi nishon ustuni (Front Sight Post)
+            ctx.fillStyle = '#1e242d';
+            ctx.beginPath();
+            ctx.moveTo(204, -19);
+            ctx.lineTo(208, -32);
+            ctx.lineTo(213, -32);
+            ctx.lineTo(216, -19);
+            ctx.closePath();
+            ctx.fill();
+
+            // Gaz kamerasi (Gas Block)
+            ctx.fillStyle = '#262e3b';
+            ctx.beginPath();
+            ctx.moveTo(148, -28);
+            ctx.lineTo(160, -28);
+            ctx.lineTo(165, -19);
+            ctx.lineTo(145, -19);
+            ctx.closePath();
+            ctx.fill();
+
+            // Yuqori gaz trubkasi
+            ctx.fillStyle = xray ? 'rgba(51, 65, 85, 0.4)' : '#2d3644';
+            ctx.fillRect(70, -27, 82, 5);
+
+            // Yog'och old qoplama (Wooden Handguard)
+            ctx.fillStyle = xray ? 'rgba(154, 52, 18, 0.4)' : woodGrad;
+            ctx.strokeStyle = '#431407';
+            ctx.beginPath();
+            ctx.roundRect(72, -26, 68, 16, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Orqa nishon plankasi (Rear Sight)
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(54, -27, 18, 5);
+
+            // 8. HARAKATLANUVCHI ZATVOR (Reciprocating Bolt Carrier & Gas Piston)
+            const boltSlide = weapon.boltPos * 54; // 54 piksel orqaga siljiydi
+
+            // Rentgen rejimida ichki gaz porsheni va qaytaruvchi prujina!
+            if (xray) {
+                // Qaytaruvchi prujina (Recoil Spring)
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                const springStart = -50;
+                const springEnd = 6 - boltSlide;
+                const coils = 14;
+                for (let c = 0; c <= coils; c++) {
+                    const sx = springStart + (springEnd - springStart) * (c / coils);
+                    const sy = -18 + (c % 2 === 0 ? -3 : 3);
+                    if (c === 0) ctx.moveTo(sx, sy);
+                    else ctx.lineTo(sx, sy);
+                }
+                ctx.stroke();
+
+                // Gaz porsheni shtogi (Gas Piston Rod)
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(52 - boltSlide, -25.5, 85, 2.5);
+
+                // Patronnikdagi jonli o'q (Chambered 7.62mm round)
+                if (weapon.chambered && weapon.boltPos < 0.25) {
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillRect(46, -17.5, 16, 4);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(62, -17.5, 7, 4);
+                }
+            }
+
+            // Stvol qutisi qopqog'i (Dust Cover)
+            ctx.fillStyle = xray ? 'rgba(30, 41, 59, 0.25)' : '#1b212b';
+            ctx.strokeStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(-55, -18);
+            ctx.quadraticCurveTo(0, -27, 56, -22);
+            ctx.lineTo(56, -15);
+            ctx.lineTo(-55, -15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Zatvor oynasi (Ejection Port) va harakatlanuvchi zatvor ramasi
+            ctx.fillStyle = '#090b0e';
+            ctx.fillRect(4, -22, 46, 7);
+
+            // Harakatlanuvchi xromlangan/po'lat zatvor va tutqichi
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(6 - boltSlide, -21.5, 42, 6);
+            // Zatvor dastagi (Charging Handle)
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.roundRect(12 - boltSlide, -20, 9, 5, 2);
+            ctx.fill();
+
+            // 9. OTISH REJIMI PEREVODCHIGI (Fire Selector Lever)
+            ctx.save();
+            ctx.translate(-34, -4);
+            const selectorAngles = {
+                'SAFE': -0.22,
+                'AUTO': 0.12,
+                'SEMI': 0.34
+            };
+            ctx.rotate(selectorAngles[weapon.fireMode]);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(0, -2, 34, 4);
+            ctx.beginPath();
+            ctx.arc(0, 0, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 10. STVOL UCHIDAGI PORTLASH ALANGASI (Muzzle Flash)
+            if (weapon.muzzleFlashTimer > 0) {
+                ctx.save();
+                ctx.translate(236, -16);
+                const flashScale = 0.8 + Math.random() * 0.5;
+                ctx.scale(flashScale, flashScale);
+
+                const flashGrad = ctx.createRadialGradient(15, 0, 2, 25, 0, 58);
+                flashGrad.addColorStop(0, '#ffffff');
+                flashGrad.addColorStop(0.3, '#fde047');
+                flashGrad.addColorStop(0.7, 'rgba(239, 68, 68, 0.75)');
+                flashGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+
+                ctx.fillStyle = flashGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(58, -14);
+                ctx.lineTo(42, -4);
+                ctx.lineTo(72, 0);
+                ctx.lineTo(42, 4);
+                ctx.lineTo(58, 14);
+                ctx.closePath();
+                ctx.fill();
+
+                // Yon gaz chiqish alangasi (Kompensator teshiklaridan)
+                ctx.beginPath();
+                ctx.moveTo(4, 0);
+                ctx.lineTo(14, -24);
+                ctx.lineTo(20, 0);
+                ctx.lineTo(14, 24);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function drawDynamicObjects() {
+            // 1. Uchib ketayotgan o'qlar va trasser izlari
+            bullets.forEach(b => {
+                if (b.trail.length > 1) {
+                    const grad = ctx.createLinearGradient(
+                        b.trail[0].x, b.trail[0].y,
+                        b.x, b.y
+                    );
+                    grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+                    grad.addColorStop(0.6, 'rgba(251, 191, 36, 0.45)');
+                    grad.addColorStop(1, '#ffffff');
+
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    ctx.moveTo(b.trail[0].x, b.trail[0].y);
+                    for (let i = 1; i < b.trail.length; i++) {
+                        ctx.lineTo(b.trail[i].x, b.trail[i].y);
+                    }
+                    ctx.stroke();
+                }
+
+                // O'qning yorqin yadrosi
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 2. Uchib chiquvchi jez gilzalar (7.62x39mm Brass Casings)
+            casings.forEach(c => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.angle);
+                ctx.globalAlpha = Math.min(1, c.life);
+
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(-5, -2, 10, 4);
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(-5, -2, 2, 4); // Kapsula qismi
+                ctx.restore();
+            });
+
+            // 3. Yerga tashlangan magazinlar
+            droppedMags.forEach(m => {
+                ctx.save();
+                ctx.translate(m.x, m.y);
+                ctx.rotate(m.angle);
+                ctx.globalAlpha = Math.min(1, m.life);
+
+                ctx.fillStyle = '#181c23';
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-10, -25);
+                ctx.quadraticCurveTo(-5, 10, 10, 35);
+                ctx.lineTo(26, 28);
+                ctx.quadraticCurveTo(12, 5, 8, -25);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 4. Uchqunlar va sinish bo'laklari
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                if (p.isDebris) {
+                    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size * 0.7);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // 5. Suzuvchi telemetriya yozuvlari
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+                ctx.fillStyle = ft.color;
+                ctx.font = '700 12px "JetBrains Mono"';
+                ctx.fillText(ft.text, ft.x - 20, ft.y);
+                ctx.restore();
+            });
+        }
+
+        // ============================================================================
+        // 10. ASOSIY ANIMATSIYA SIKLI (WINDOW.ONLOAD)
+        // ============================================================================
+        let lastTime = 0;
+        function mainLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const rawDt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            update(rawDt);
+
+            ctx.clearRect(0, 0, width, height);
+            drawEnvironment();
+            drawTargets();
+            drawDynamicObjects();
+            drawAK47();
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.onload = function () {
+            initTargets();
+            updateHUD();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
